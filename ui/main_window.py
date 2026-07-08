@@ -12,7 +12,8 @@ from PySide6.QtWidgets import (
 )
 
 from core.converter import convert_pdf_to_docx
-
+from PySide6.QtCore import QThread
+from core.worker import Worker
 
 class MainWindow(QMainWindow):
 
@@ -182,33 +183,42 @@ class MainWindow(QMainWindow):
             )
             return
 
-        try:
+        self.progress_bar.setRange(0, 0)
+        self.status_label.setText("Converting...")
+        self.convert_button.setEnabled(False)
+        self.thread = QThread()
+        self.worker = Worker(pdf, docx)
+        self.worker.moveToThread(self.thread)
+        self.thread.started.connect(self.worker.run)
+        self.worker.finished.connect(self.conversion_finished)
+        self.worker.error.connect(self.conversion_error)
+        self.worker.finished.connect(self.thread.quit)
+        self.worker.finished.connect(self.worker.deleteLater)
+        self.thread.finished.connect(self.thread.deleteLater)
+        self.thread.start()
+        
 
-            self.status_label.setText("Converting...")
-            self.progress_bar.setRange(0, 0)
+    def conversion_finished(self):
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(100)
+        self.status_label.setText("Finished")
+        self.convert_button.setEnabled(True)
+        QMessageBox.information(
+            self,
+            "Success",
+            "Conversion completed successfully!"
+    )
 
-            convert_pdf_to_docx(pdf, docx)
 
-            self.progress_bar.setRange(0, 100)
-            self.progress_bar.setValue(100)
+    def conversion_error(self, message):
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
+        self.status_label.setText("Failed")
+        self.convert_button.setEnabled(True)
+        QMessageBox.critical(
+            self,
+            "Error",
+            message
+        )
 
-            self.status_label.setText("Finished")
 
-            QMessageBox.information(
-                self,
-                "Success",
-                "PDF converted successfully!"
-            )
-
-        except Exception as e:
-
-            self.progress_bar.setRange(0, 100)
-            self.progress_bar.setValue(0)
-
-            self.status_label.setText("Error")
-
-            QMessageBox.critical(
-                self,
-                "Conversion Failed",
-                str(e)
-            )
